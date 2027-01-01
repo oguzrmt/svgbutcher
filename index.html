@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#141816">
+<title>SVGButcher: JPEG'den SVG'ye</title>
+<meta name="description" content="JPEG tasarımını net kenarlı SVG'ye çevirir, her harfi ayrı parça yapar.">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <h1><img src="logo.svg" width="36" height="36" alt="">SVGButcher</h1>
+  <p id="fileName" class="file-name"></p>
+  <input type="file" id="file" class="visually-hidden" accept="image/jpeg,image/png,image/webp">
+  <label for="file" class="button only-loaded">Başka görsel seç</label>
+</header>
+
+<main>
+  <section class="start" aria-labelledby="startTitle">
+    <div class="start-text">
+      <h2 id="startTitle">JPEG tasarımını harf harf SVG'ye ayır</h2>
+      <p>Bulanık kenarlar net çizgiye dönüşür. Her harfi ayrı ayrı seçebilir veya indirebilirsin.</p>
+      <div class="actions">
+        <label for="file" class="button primary">Görsel seç</label>
+        <button type="button" id="sample" class="button">Örnekle dene</button>
+      </div>
+      <p class="hint">Dosyayı buraya sürükleyebilir ya da Ctrl+V ile yapıştırabilirsin. JPEG, PNG ve WebP olur. Görselin bilgisayarından çıkmaz.</p>
+    </div>
+    <div class="demo" aria-hidden="true">
+      <figure><canvas id="demoPixels"></canvas><figcaption>Önce</figcaption></figure>
+      <figure><div id="demoVector"></div><figcaption>Sonra</figcaption></figure>
+    </div>
+  </section>
+
+  <p id="status" role="status"></p>
+
+  <div class="work">
+    <section class="stage" aria-label="Karşılaştırma">
+      <div class="stage-tools">
+        <fieldset class="segmented">
+          <legend class="visually-hidden">Görünüm</legend>
+          <label><input type="radio" name="mode" value="compare" checked><span>Karşılaştır</span></label>
+          <label><input type="radio" name="mode" value="edit"><span>Düzenle</span></label>
+        </fieldset>
+        <div class="history only-edit">
+          <button type="button" id="undo" class="button" disabled>Geri al</button>
+          <button type="button" id="redo" class="button" disabled>Yinele</button>
+        </div>
+        <div class="zoom">
+          <button type="button" id="zoomOut" class="button square" aria-label="Uzaklaştır">−</button>
+          <input type="range" id="zoom" min="1" max="12" value="1" aria-label="Yakınlaştırma">
+          <button type="button" id="zoomIn" class="button square" aria-label="Yakınlaştır">+</button>
+          <output id="zoomValue" for="zoom">1×</output>
+        </div>
+        <fieldset class="segmented">
+          <legend>Önizleme zemini</legend>
+          <label><input type="radio" name="ground" value="light" checked><span>Açık</span></label>
+          <label><input type="radio" name="ground" value="dark"><span>Koyu</span></label>
+        </fieldset>
+      </div>
+      <div class="compare only-compare">
+        <div>
+          <h2>Orijinal</h2>
+          <div class="view" id="viewA" tabindex="0" role="region" aria-label="Orijinal görsel"><canvas id="original"></canvas></div>
+        </div>
+        <div>
+          <h2>SVG</h2>
+          <div class="view" id="viewB" tabindex="0" role="region" aria-label="SVG sonucu"><div id="vector"></div></div>
+        </div>
+      </div>
+      <div class="only-edit">
+        <div class="view" id="viewC" tabindex="0" role="region" aria-label="Düzenleme alanı"><svg id="board" xmlns="http://www.w3.org/2000/svg"></svg></div>
+        <p class="hint keys">Sürükle: taşı. Köşeler: boyut. Üstteki nokta: döndür. Boş alandan sürükle: toplu seç. Ok tuşları: ince ayar. Delete: sil. Ctrl+Z: geri al.</p>
+      </div>
+    </section>
+
+    <aside class="side">
+      <section class="only-edit edit-panel" aria-labelledby="selectionInfo">
+        <h2 id="selectionInfo" aria-live="polite">Hiçbir harf seçili değil</h2>
+        <div class="no-selection">
+          <p class="hint">Rengini, yerini veya boyutunu değiştirmek için tasarımda bir harfe tıkla.</p>
+          <button type="button" id="selectAll" class="button">Hepsini seç</button>
+        </div>
+        <div class="with-selection">
+          <div class="color-row">
+            <label for="color">Renk</label>
+            <input type="color" id="color">
+            <input type="text" id="hex" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Renk kodu">
+          </div>
+          <div id="swatches" role="group" aria-label="Hazır renkler"></div>
+          <button type="button" id="sameColor" class="button">Aynı renktekileri seç</button>
+          <div class="pair">
+            <button type="button" id="duplicate" class="button">Çoğalt</button>
+            <button type="button" id="remove" class="button">Sil</button>
+            <button type="button" id="toFront" class="button">Öne al</button>
+            <button type="button" id="toBack" class="button">Arkaya al</button>
+          </div>
+          <button type="button" id="saveSelected" class="button">Seçileni indir</button>
+        </div>
+      </section>
+      <form id="settings" class="only-compare">
+        <div class="side-head">
+          <h2>Ayarlar</h2>
+          <button type="reset" class="text-button">Sıfırla</button>
+        </div>
+        <div class="field">
+          <label for="colors">Renk sayısı</label>
+          <select id="colors">
+            <option value="0">Otomatik</option><option>2</option><option>3</option><option>4</option><option>5</option>
+            <option>6</option><option>8</option><option>10</option><option>12</option><option>16</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="smoothness">Yumuşaklık</label>
+          <output id="smoothnessValue" for="smoothness">3</output>
+          <input type="range" id="smoothness" min="0" max="10" value="3" aria-describedby="smoothnessHint">
+          <p class="hint" id="smoothnessHint">Kenarlar tırtıklıysa artır.</p>
+        </div>
+        <div class="field">
+          <label for="minArea">Leke temizleme</label>
+          <output id="minAreaValue" for="minArea">4</output>
+          <input type="range" id="minArea" min="1" max="20" value="4" aria-describedby="minAreaHint">
+          <p class="hint" id="minAreaHint">Küçük kırıntılar çıkıyorsa artır.</p>
+        </div>
+        <label class="check"><input type="checkbox" id="background" checked> Arka planı kaldır</label>
+        <label class="check"><input type="checkbox" id="dots" checked> i, ö, ü noktalarını harfe bağla</label>
+      </form>
+      <div class="save">
+        <h2>İndir</h2>
+        <button type="button" class="button primary" id="saveSvg" disabled>Tek SVG indir</button>
+        <p class="hint">Hepsi tek dosyada, her harf ayrı bir grup.</p>
+        <button type="button" class="button" id="saveZip" disabled>Ayrı ayrı indir (ZIP)</button>
+        <p class="hint">Her harf kendi SVG dosyasında.</p>
+      </div>
+    </aside>
+
+    <section class="parts" aria-labelledby="partsTitle">
+      <h2 id="partsTitle">Parçalar</h2>
+      <p class="hint" id="partsHint">Bir harfe tıklarsan yalnızca o harf iner. Üstüne gelince tasarımdaki yeri görünür.</p>
+      <div id="pieces"></div>
+    </section>
+  </div>
+</main>
+
+<div class="drop-layer" aria-hidden="true"><p>Görseli bırak</p></div>
+<script src="tracer.js"></script>
+<script src="editor.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
